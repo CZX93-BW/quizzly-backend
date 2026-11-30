@@ -1,0 +1,16 @@
+[tool.ruff]
+line-length = 79
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "E501", "T201"]
+
+[tool.ruff.lint.per-file-ignores]
+"*/migrations/*.py" = ["E501"]
+
+[tool.coverage.run]
+source = ["auth_app", "quiz_app", "core"]
+omit = ["*/migrations/*", "*/tests/*", "core/asgi.py", "core/wsgi.py"]
+
+[tool.coverage.report]
+show_missing = true
