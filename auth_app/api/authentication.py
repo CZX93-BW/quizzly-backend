@@ -1,15 +1,19 @@
-"""Authenticate API requests with the access-token cookie."""
+"""Authenticate API requests with their designated token cookie."""
 
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework_simplejwt.authentication import JWTAuthentication
+from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.tokens import RefreshToken
 
 
 class CookieJWTAuthentication(JWTAuthentication):
     """Validate token signatures, account state and revocation versions."""
 
+    cookie_name = "access_token"
+
     def authenticate(self, request):
-        """Accept access cookies only; authorization headers are not used."""
-        raw_token = request.COOKIES.get("access_token")
+        """Read the designated cookie; authorization headers are not used."""
+        raw_token = request.COOKIES.get(self.cookie_name)
         if not raw_token:
             return None
         token = self.get_validated_token(raw_token)
@@ -29,3 +33,16 @@ class CookieJWTAuthentication(JWTAuthentication):
             raise AuthenticationFailed(
                 "Invalid authentication token."
             ) from error
+
+
+class RefreshCookieAuthentication(CookieJWTAuthentication):
+    """Authenticate refresh requests independently of the access cookie."""
+
+    cookie_name = "refresh_token"
+
+    def get_validated_token(self, raw_token):
+        """Validate refresh type, expiry, signature and blacklist status."""
+        try:
+            return RefreshToken(raw_token)
+        except (TokenError, KeyError) as error:
+            raise AuthenticationFailed("Invalid refresh token.") from error

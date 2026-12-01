@@ -1,12 +1,14 @@
-"""Handle public account registration and login requests."""
+"""Handle account registration, login and token renewal."""
 
 from rest_framework import generics, status
 from rest_framework.parsers import JSONParser
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from auth_app.services.tokens import create_token_pair, set_auth_cookies
 
+from .authentication import RefreshCookieAuthentication
 from .serializers import (
     AccountSummarySerializer,
     LoginSerializer,
@@ -58,4 +60,18 @@ class LoginView(generics.GenericAPIView):
             }
         )
         set_auth_cookies(response, tokens)
+        return response
+
+
+class RefreshView(APIView):
+    """Renew access using only an authenticated refresh cookie."""
+
+    authentication_classes = [RefreshCookieAuthentication]
+    permission_classes = [IsAuthenticated]
+    parser_classes = [JSONParser]
+
+    def post(self, request):
+        """Return the documented message and replace only the access cookie."""
+        response = Response({"detail": "Token refreshed"})
+        set_auth_cookies(response, {"access_token": request.auth.access_token})
         return response

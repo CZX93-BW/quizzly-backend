@@ -2,8 +2,8 @@
 
 Local Django REST Framework backend for quizzes generated from YouTube videos.
 The project is under development. It provides configuration, a custom user,
-the Django admin, public registration and login with JWT cookies. Token refresh,
-logout and quiz generation are not implemented yet.
+the Django admin, public registration, login with JWT cookies and token refresh.
+Logout and quiz generation are not implemented yet.
 
 ## Requirements
 
@@ -159,6 +159,18 @@ Protected API views use the access cookie. Authorization headers and Django
 admin sessions do not authenticate these views. Tokens are rejected after
 expiration, account deactivation, password changes or an `auth_version`
 increment. The refresh token is recorded for the upcoming logout blacklist.
-At this stage, log in again when access expires; refresh and logout endpoints
-will follow in the next package. Full frontend authentication remains to be
-verified once those endpoints are available.
+Full frontend authentication remains to be verified once logout is available.
+
+## Token refresh
+
+`POST /api/token/refresh/` uses the `refresh_token` cookie and accepts an empty
+request body or `{}`. Success returns HTTP 200 with `{"detail": "Token refreshed"}`
+and replaces only the access cookie. The refresh token and its original expiry
+remain unchanged. No token is returned in JSON.
+
+A missing, invalid or expired access cookie does not prevent refresh. The
+refresh token must be valid, unexpired and absent from the blacklist. Account
+activity, password state and `auth_version` are checked again. Invalid or
+missing refresh credentials return HTTP 401. Tokens supplied in a JSON body or
+Authorization header do not replace the required cookie. The origin requirement
+also applies to this endpoint, including requests without a body.
