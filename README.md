@@ -2,8 +2,8 @@
 
 Local Django REST Framework backend for quizzes generated from YouTube videos.
 The project is under development. It provides configuration, a custom user,
-the Django admin, public registration, login with JWT cookies and token refresh.
-Logout and quiz generation are not implemented yet.
+the Django admin and account authentication with JWT cookies, including
+registration, login, refresh and logout. Quiz generation is not implemented yet.
 
 ## Requirements
 
@@ -158,8 +158,8 @@ disabled because this application runs over local HTTP. Login responses use
 Protected API views use the access cookie. Authorization headers and Django
 admin sessions do not authenticate these views. Tokens are rejected after
 expiration, account deactivation, password changes or an `auth_version`
-increment. The refresh token is recorded for the upcoming logout blacklist.
-Full frontend authentication remains to be verified once logout is available.
+increment. Refresh tokens are recorded for logout revocation. Full browser
+integration with the provided frontend remains to be verified.
 
 ## Token refresh
 
@@ -174,3 +174,32 @@ activity, password state and `auth_version` are checked again. Invalid or
 missing refresh credentials return HTTP 401. Tokens supplied in a JSON body or
 Authorization header do not replace the required cookie. The origin requirement
 also applies to this endpoint, including requests without a body.
+
+## Logout
+
+`POST /api/logout/` accepts an empty body or `{}`. Success returns HTTP 200:
+
+```json
+{"detail": "Log-Out successfully! All Tokens will be deleted. Refresh token is now invalid."}
+```
+
+Logout authenticates with the access cookie. If access is missing or invalid,
+a valid refresh cookie can authenticate this endpoint instead. This fallback
+supports the provided frontend, which does not refresh before logging out.
+It is limited to logout; other protected API views still require access.
+Without either valid credential, logout returns HTTP 401.
+
+The account's `auth_version` is incremented atomically and all its recorded
+refresh tokens are blacklisted in the same database transaction. This signs
+out every existing session of that account. Old access tokens fail the version
+check immediately; old refresh tokens cannot issue replacements. Other accounts
+are unaffected. A fresh login creates a valid session with the current version.
+
+Both cookies are expired on their original `/api/` paths. The response is marked
+`Cache-Control: no-store`. The documented wording about deleting tokens refers
+to invalidating them; blacklist records remain in the database until cleanup.
+Expired outstanding and blacklist records can be removed locally with:
+
+```cmd
+python manage.py flushexpiredtokens
+```

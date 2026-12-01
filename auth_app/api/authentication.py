@@ -46,3 +46,17 @@ class RefreshCookieAuthentication(CookieJWTAuthentication):
             return RefreshToken(raw_token)
         except (TokenError, KeyError) as error:
             raise AuthenticationFailed("Invalid refresh token.") from error
+
+
+class LogoutCookieAuthentication(CookieJWTAuthentication):
+    """Allow logout with valid access, falling back to valid refresh."""
+
+    def authenticate(self, request):
+        """Keep logout usable when the browser's access cookie has expired."""
+        try:
+            credentials = super().authenticate(request)
+        except AuthenticationFailed:
+            credentials = None
+        return credentials or RefreshCookieAuthentication().authenticate(
+            request
+        )

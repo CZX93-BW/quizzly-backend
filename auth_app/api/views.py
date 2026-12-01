@@ -1,4 +1,4 @@
-"""Handle account registration, login and token renewal."""
+"""Handle registration and the authentication cookie lifecycle."""
 
 from rest_framework import generics, status
 from rest_framework.parsers import JSONParser
@@ -6,9 +6,17 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from auth_app.services.tokens import create_token_pair, set_auth_cookies
+from auth_app.services.tokens import (
+    clear_auth_cookies,
+    create_token_pair,
+    revoke_account_tokens,
+    set_auth_cookies,
+)
 
-from .authentication import RefreshCookieAuthentication
+from .authentication import (
+    LogoutCookieAuthentication,
+    RefreshCookieAuthentication,
+)
 from .serializers import (
     AccountSummarySerializer,
     LoginSerializer,
@@ -74,4 +82,26 @@ class RefreshView(APIView):
         """Return the documented message and replace only the access cookie."""
         response = Response({"detail": "Token refreshed"})
         set_auth_cookies(response, {"access_token": request.auth.access_token})
+        return response
+
+
+class LogoutView(APIView):
+    """Revoke every session of the account authenticated by its cookies."""
+
+    authentication_classes = [LogoutCookieAuthentication]
+    permission_classes = [IsAuthenticated]
+    parser_classes = [JSONParser]
+
+    def post(self, request):
+        """Revoke server-side credentials before clearing browser cookies."""
+        revoke_account_tokens(request.user)
+        response = Response(
+            {
+                "detail": (
+                    "Log-Out successfully! All Tokens will be deleted. "
+                    "Refresh token is now invalid."
+                )
+            }
+        )
+        clear_auth_cookies(response)
         return response
