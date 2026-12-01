@@ -1,9 +1,9 @@
 # Quizzly Backend
 
 Local Django REST Framework backend for quizzes generated from YouTube videos.
-The project is under development. This initial version provides configuration,
-a custom user model and the Django admin. Authentication API endpoints and quiz
-generation are not implemented yet.
+The project is under development. It provides configuration, a custom user,
+the Django admin and public registration. Cookie login, token refresh, logout
+and quiz generation are not implemented yet.
 
 ## Requirements
 
@@ -62,7 +62,7 @@ The example configuration uses `http://127.0.0.1:5500` as a prospective frontend
 origin. Set `CORS_ALLOWED_ORIGINS` to the exact local origin when connecting the
 frontend. CORS configuration does not itself implement cookie authentication or
 CSRF protection for the future API. Django admin uses Django's session and CSRF
-protection. API routes are currently empty and default permissions are closed.
+protection. Registration is explicitly public; default API permissions remain closed.
 
 Leave `GEMINI_API_KEY` and `GEMINI_MODEL` empty for now. Never commit `.env`,
 database files, model weights or downloaded audio. No Gemini client is created
@@ -93,9 +93,35 @@ python -m ruff format --check .
 ```
 
 Tests use a separate test database and make no YouTube or Gemini requests. The
-initial tests cover password hashing, email uniqueness, the initial token
-revocation counter and admin access. `auth_version` only stores the counter at
+tests cover account persistence, admin access, registration validation and
+the shared password policy. `auth_version` only stores the counter at
 this stage; token issuance and revocation will be implemented with the auth API.
 
-The frontend, media pipeline and complete API will be documented as they become
-available. No saved game progress endpoint is part of the backend scope.
+The frontend integration, media pipeline and remaining API will be documented
+as they become available. No saved game progress endpoint is part of the backend scope.
+
+## Registration
+
+`POST /api/register/` accepts a JSON object with `username`, `email`, `password`
+and `confirmed_password`. Success returns HTTP 201 with:
+
+```json
+{"detail": "User created successfully!"}
+```
+
+The username must contain at least three characters and pass Django's username
+validation. Email addresses are normalized to lowercase; existing addresses are
+checked without case sensitivity. Passwords must match their confirmation and
+contain at least six characters, an ASCII uppercase letter, an ASCII lowercase
+letter and an ASCII digit. Line breaks are not accepted. Passwords are hashed;
+they are not trimmed, returned or stored as plain text.
+
+These password requirements match the provided frontend. They also apply to
+Django's password-validation interfaces, including admin password forms and
+`createsuperuser`. Existing account passwords are not changed. This local
+project does not add the separate default eight-character or common-password
+checks. Invalid registration data returns HTTP 400 with field errors. An
+insert-time uniqueness conflict returns a general validation error.
+
+Registration neither sets auth cookies nor logs the user in. There are no
+outbound API calls in this endpoint or its tests.
