@@ -60,9 +60,17 @@ python -c "from pathlib import Path; import secrets; text = Path('.env.example')
 
 The example configuration uses `http://127.0.0.1:5500` as a prospective frontend
 origin. Set `CORS_ALLOWED_ORIGINS` to the exact local origin when connecting the
-frontend. CORS configuration does not itself implement cookie authentication or
-CSRF protection for the future API. Django admin uses Django's session and CSRF
-protection. Registration is explicitly public; default API permissions remain closed.
+frontend. Use `127.0.0.1` consistently for both applications; do not mix it with
+`localhost`. Multiple allowed origins can be separated by commas.
+
+State-changing `/api/` requests must provide an `Origin` matching this list
+exactly, or a matching `Referer` when `Origin` is absent. Missing, foreign and
+`null` origins return HTTP 403 before the view runs. This also applies to login
+and registration. Browsers supply these headers automatically; direct clients
+such as Postman must send `Origin: http://127.0.0.1:5500` (or your configured
+origin). The unchanged frontend does not need a CSRF token header. This origin
+check complements CORS; CORS alone does not prevent state-changing requests.
+Django admin retains Django's session authentication and CSRF protection.
 
 Leave `GEMINI_API_KEY` and `GEMINI_MODEL` empty for now. Never commit `.env`,
 database files, model weights or downloaded audio. No Gemini client is created
@@ -93,7 +101,7 @@ python -m ruff format --check .
 ```
 
 Tests use a separate test database and make no YouTube or Gemini requests. The
-tests cover account persistence, admin access, registration validation and
+tests cover account persistence, admin access, registration validation, request origins and
 the shared password policy. `auth_version` only stores the counter at
 this stage; token issuance and revocation will be implemented with the auth API.
 

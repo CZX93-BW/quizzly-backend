@@ -6,7 +6,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
 from rest_framework.test import APITestCase
 
 
@@ -35,11 +35,13 @@ class PasswordPolicyTests(SimpleTestCase):
                     validate_password(password)
 
 
+@override_settings(CORS_ALLOWED_ORIGINS=["http://127.0.0.1:5500"])
 class RegistrationTests(APITestCase):
     """Verify the registration endpoint without external services."""
 
     def setUp(self):
         """Prepare a valid frontend-shaped registration payload."""
+        self.client.credentials(HTTP_ORIGIN="http://127.0.0.1:5500")
         self.url = "/api/register/"
         self.payload = {
             "username": "sample_user",
