@@ -2,8 +2,8 @@
 
 Local Django REST Framework backend for quizzes generated from YouTube videos.
 The project is under development. It provides configuration, a custom user,
-the Django admin and public registration. Cookie login, token refresh, logout
-and quiz generation are not implemented yet.
+the Django admin, public registration and login with JWT cookies. Token refresh,
+logout and quiz generation are not implemented yet.
 
 ## Requirements
 
@@ -101,9 +101,9 @@ python -m ruff format --check .
 ```
 
 Tests use a separate test database and make no YouTube or Gemini requests. The
-tests cover account persistence, admin access, registration validation, request origins and
-the shared password policy. `auth_version` only stores the counter at
-this stage; token issuance and revocation will be implemented with the auth API.
+tests cover account persistence, admin access, registration, login cookies,
+invalid tokens, account changes and API origin checks. Protected test routes
+exist only in the test URL configuration, not in the application API.
 
 The frontend integration, media pipeline and remaining API will be documented
 as they become available. No saved game progress endpoint is part of the backend scope.
@@ -133,3 +133,32 @@ insert-time uniqueness conflict returns a general validation error.
 
 Registration neither sets auth cookies nor logs the user in. There are no
 outbound API calls in this endpoint or its tests.
+
+## Login and cookie authentication
+
+`POST /api/login/` accepts JSON containing `username` and `password`. Success
+returns HTTP 200:
+
+```json
+{
+  "detail": "Login successfully!",
+  "user": {"id": 1, "username": "sample_user", "email": "sample@example.test"}
+}
+```
+
+Invalid credentials and inactive accounts return the same HTTP 401 message.
+Missing or empty required fields and malformed JSON return HTTP 400. Existing
+invalid cookies do not prevent a new login. Tokens are never returned in JSON.
+
+The `access_token` cookie lasts 15 minutes; `refresh_token` lasts one day.
+Both are host-only, HttpOnly, SameSite=Lax cookies with path `/api/`. Secure is
+disabled because this application runs over local HTTP. Login responses use
+`Cache-Control: no-store`. These settings are intended for local use only.
+
+Protected API views use the access cookie. Authorization headers and Django
+admin sessions do not authenticate these views. Tokens are rejected after
+expiration, account deactivation, password changes or an `auth_version`
+increment. The refresh token is recorded for the upcoming logout blacklist.
+At this stage, log in again when access expires; refresh and logout endpoints
+will follow in the next package. Full frontend authentication remains to be
+verified once those endpoints are available.

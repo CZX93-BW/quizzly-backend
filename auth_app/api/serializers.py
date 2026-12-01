@@ -1,7 +1,9 @@
 """Validate public account registration data."""
 
+from django.contrib.auth import authenticate
 from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
+from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.validators import UniqueValidator
 
 from auth_app.models import User
@@ -55,3 +57,27 @@ class RegistrationSerializer(serializers.ModelSerializer):
         """Persist the account without storing the confirmation value."""
         validated_data.pop("confirmed_password")
         return create_account(validated_data)
+
+
+class LoginSerializer(serializers.Serializer):
+    """Validate credentials without applying registration password rules."""
+
+    username = serializers.CharField(max_length=150)
+    password = serializers.CharField(write_only=True, trim_whitespace=False)
+
+    def validate(self, attrs):
+        """Return the active account or a generic authentication error."""
+        user = authenticate(request=self.context.get("request"), **attrs)
+        if user is None or not user.is_active:
+            raise AuthenticationFailed("Invalid username or password.")
+        return {"user": user}
+
+
+class AccountSummarySerializer(serializers.ModelSerializer):
+    """Expose only the account fields required by the login response."""
+
+    class Meta:
+        """Keep the response field order explicit."""
+
+        model = User
+        fields = ["id", "username", "email"]
