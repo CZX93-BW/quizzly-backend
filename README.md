@@ -216,5 +216,16 @@ Question positions are unique per quiz and restricted to 1 through 10.
 Answer options are stored as JSON and validated as four distinct, nonempty
 strings. Direct ORM saves do not automatically run model validation.
 The models alone do not enforce exactly ten questions or require the answer
-to match an option; these checks belong to the upcoming creation and editing
-logic. Quiz endpoints and admin editing are not implemented yet.
+to match an option. Admin forms validate that the answer matches an option.
+The generation workflow will validate the complete set of ten questions.
+Quiz endpoints are not implemented yet.
+
+## Quiz admin
+
+Existing quizzes and individual questions can be edited in the Django admin.
+Quiz titles and descriptions are editable. Questions can be edited inline
+within a quiz or through their own editing screen.
+
+Ownership, source URLs, question positions and timestamps are read-only.
+Adding or deleting quizzes and questions through the admin is disabled to
+preserve the existing quiz structure.
