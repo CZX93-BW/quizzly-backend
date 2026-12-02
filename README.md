@@ -203,3 +203,18 @@ Expired outstanding and blacklist records can be removed locally with:
 ```cmd
 python manage.py flushexpiredtokens
 ```
+
+
+## Quiz data
+
+Each quiz belongs to one account and stores its title, description, source
+video URL and timestamps. Quizzes are ordered newest first; questions are
+ordered by their position. Deleting a quiz removes its questions. Deleting
+an account removes its quizzes and their questions.
+
+Question positions are unique per quiz and restricted to 1 through 10.
+Answer options are stored as JSON and validated as four distinct, nonempty
+strings. Direct ORM saves do not automatically run model validation.
+The models alone do not enforce exactly ten questions or require the answer
+to match an option; these checks belong to the upcoming creation and editing
+logic. Quiz endpoints and admin editing are not implemented yet.
