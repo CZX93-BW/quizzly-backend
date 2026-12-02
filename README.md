@@ -218,7 +218,19 @@ strings. Direct ORM saves do not automatically run model validation.
 The models alone do not enforce exactly ten questions or require the answer
 to match an option. Admin forms validate that the answer matches an option.
 The generation workflow will validate the complete set of ten questions.
-Quiz endpoints are not implemented yet.
+
+## Quiz reads
+
+`GET /api/quizzes/` returns a plain array of the authenticated account's
+quizzes, including their ordered questions and correct answers. The newest
+quizzes appear first. An account without quizzes receives an empty array.
+
+`GET /api/quizzes/{id}/` returns one owned quiz. Both routes require a valid
+access-token cookie and return `401` if authentication fails. Detail requests
+return `403` for another account's quiz and `404` for an unknown quiz ID.
+Staff and superusers follow the same ownership rules in the API.
+
+Quiz creation, updating and deletion through the API are not implemented yet.
 
 ## Quiz admin
 
