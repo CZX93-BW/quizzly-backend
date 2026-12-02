@@ -108,3 +108,5 @@ SIMPLE_JWT = {
     "REFRESH_TOKEN_LIFETIME": timedelta(days=1),
     "CHECK_REVOKE_TOKEN": True,
 }
+
+QUIZ_MAX_VIDEO_SECONDS = int(os.getenv("QUIZ_MAX_VIDEO_SECONDS", "900"))
