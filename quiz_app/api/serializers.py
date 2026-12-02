@@ -1,4 +1,4 @@
-"""Serialize owned quizzes and their ordered question content."""
+"""Serialize quiz content and validate editable quiz metadata."""
 
 from rest_framework import serializers
 
@@ -17,7 +17,7 @@ class QuestionSerializer(serializers.ModelSerializer):
 
 
 class QuizSerializer(serializers.ModelSerializer):
-    """Return quiz metadata and nested questions without ownership data."""
+    """Expose quiz content while allowing title and description changes."""
 
     questions = QuestionSerializer(many=True, read_only=True)
 
@@ -34,4 +34,10 @@ class QuizSerializer(serializers.ModelSerializer):
             "video_url",
             "questions",
         ]
-        read_only_fields = fields
+        read_only_fields = [
+            "id",
+            "created_at",
+            "updated_at",
+            "video_url",
+            "questions",
+        ]
