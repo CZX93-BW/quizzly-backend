@@ -7,7 +7,7 @@ from quiz_app.services.video_urls import normalize_youtube_url
 
 
 class QuizCreateSerializer(serializers.Serializer):
-    """Validate the source URL for the upcoming generation workflow."""
+    """Validate the source URL for the generation workflow."""
 
     url = serializers.CharField(max_length=2048)
 
@@ -52,3 +52,19 @@ class QuizSerializer(serializers.ModelSerializer):
             "video_url",
             "questions",
         ]
+
+
+class CreatedQuestionSerializer(QuestionSerializer):
+    """Include question timestamps in the documented creation response."""
+
+    class Meta(QuestionSerializer.Meta):
+        """Extend read fields without changing existing GET responses."""
+
+        fields = QuestionSerializer.Meta.fields + ["created_at", "updated_at"]
+        read_only_fields = fields
+
+
+class CreatedQuizSerializer(QuizSerializer):
+    """Expose the complete newly created quiz and its question timestamps."""
+
+    questions = CreatedQuestionSerializer(many=True, read_only=True)

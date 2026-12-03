@@ -234,12 +234,12 @@ class QuizWriteTests(APITestCase):
         self.assertEqual(self.quiz.title, "Original")
         self.assertEqual(self.quiz.questions.count(), 10)
 
-    def test_undocumented_put_and_pending_creation_remain_disabled(self):
-        """Expose partial updates without enabling PUT or quiz creation."""
+    def test_undocumented_put_and_detail_post_remain_disabled(self):
+        """Keep PUT and POST on an individual quiz disabled."""
         self.assertEqual(
             self.client.put(self.url, {}, format="json").status_code, 405
         )
         self.assertEqual(
-            self.client.post("/api/quizzes/", {}, format="json").status_code,
+            self.client.post(self.url, {}, format="json").status_code,
             405,
         )
