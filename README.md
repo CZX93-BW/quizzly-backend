@@ -1,16 +1,16 @@
 # Quizzly Backend
 
 Local Django REST Framework backend for quizzes generated from YouTube videos.
-The project is under development. It provides configuration, a custom user,
-the Django admin and account authentication with JWT cookies, including
-registration, login, refresh and logout. Quiz generation is not implemented yet.
+The backend provides JWT cookie authentication, owned quiz management and
+quiz editing in the Django admin. Quiz creation combines yt-dlp, FFmpeg,
+local Whisper transcription and Gemini generation.
 
 ## Requirements
 
 - Python 3.11 (local setup uses 3.11.9)
 - FFmpeg and ffprobe available on PATH
 - Node.js 24 for the yt-dlp YouTube integration
-- A Gemini API key will be needed for quiz generation, not for the current tests
+- A Gemini API key and a supported model for quiz generation
 
 The frontend is provided separately and must remain unchanged. There is no Docker
 or public deployment setup. The application is intended to run locally.
@@ -31,8 +31,8 @@ python -m pip check
 `requirements.txt` records the packages installed in the Windows development
 virtual environment. The pinned CPU build of PyTorch comes from its separate
 package index and must be installed first. These pins include test and lint tools.
-Imports and dependency resolution have been checked; full audio transcription
-and quiz generation will be verified when those features are implemented.
+Audio download and local transcription have been checked with a real video.
+The complete live generation flow still needs a successful manual check.
 
 Install FFmpeg if it is missing:
 
@@ -72,9 +72,9 @@ origin). The unchanged frontend does not need a CSRF token header. This origin
 check complements CORS; CORS alone does not prevent state-changing requests.
 Django admin retains Django's session authentication and CSRF protection.
 
-Leave `GEMINI_API_KEY` and `GEMINI_MODEL` empty for now. Never commit `.env`,
-database files, model weights or downloaded audio. No Gemini client is created
-by the current application startup or tests.
+Set `GEMINI_API_KEY` and `GEMINI_MODEL` in `.env` before creating quizzes.
+They may remain empty for the offline test suite. Never commit `.env`, database
+files, model weights or downloaded audio. Startup makes no Gemini requests.
 
 ## Database and admin
 
@@ -100,13 +100,12 @@ python -m ruff check .
 python -m ruff format --check .
 ```
 
-Tests use a separate test database and make no YouTube or Gemini requests. The
-tests cover account persistence, admin access, registration, login cookies,
-invalid tokens, account changes and API origin checks. Protected test routes
-exist only in the test URL configuration, not in the application API.
+Tests use a separate test database and make no YouTube or Gemini requests.
+They cover authentication, ownership, admin editing, quiz CRUD, media errors,
+generated content validation and transaction rollback. External processing
+uses controlled test doubles; SDK tests use an in-memory HTTP transport.
 
-The frontend integration, media pipeline and remaining API will be documented
-as they become available. No saved game progress endpoint is part of the backend scope.
+No saved game progress endpoint is part of the backend scope.
 
 ## Registration
 
@@ -217,7 +216,39 @@ Answer options are stored as JSON and validated as four distinct, nonempty
 strings. Direct ORM saves do not automatically run model validation.
 The models alone do not enforce exactly ten questions or require the answer
 to match an option. Admin forms validate that the answer matches an option.
-The generation workflow will validate the complete set of ten questions.
+The generation workflow validates the complete set of ten questions.
+
+## Quiz creation
+
+`POST /api/quizzes/` accepts a JSON object with a YouTube URL:
+
+```json
+{"url": "https://www.youtube.com/watch?v=aB_12-cD345"}
+```
+
+A valid access cookie and a trusted Origin are required. The request runs
+synchronously: the backend validates the URL and provider configuration,
+prepares audio, transcribes it locally and requests a quiz from Gemini.
+Processing can take several minutes. Keep both local servers running.
+
+Success returns `201` with the saved quiz: `id`, `title`, `description`,
+`created_at`, `updated_at`, `video_url` and `questions`. Each of the ten
+questions includes `id`, `question_title`, `question_options`, `answer`,
+`created_at` and `updated_at`. Existing GET and PATCH responses retain their
+previous question fields without question timestamps.
+
+Ownership comes from the authenticated account. Additional submitted fields
+cannot override ownership or generated content. Download and inference finish
+before the database write transaction begins. The quiz and all questions are
+saved together; a failed write leaves no partially created quiz.
+
+Malformed input, rejected video metadata and absent speech return `400`.
+Authentication failures return `401`; an untrusted origin returns `403`.
+Processing, configuration, local budget, provider and database failures return
+`500` with `{"detail": "Quiz creation failed. Please try again later."}`.
+Internal provider messages and filesystem paths are not returned to clients.
+A provider failure creates no quiz and does not trigger an automatic retry.
+The local request budget described below still counts failed provider calls.
 
 ## Quiz reads
 
@@ -251,8 +282,8 @@ Both endpoints require a valid access cookie and a trusted Origin header
 invalid authentication returns `401`. Foreign quizzes return `403`, and
 unknown quiz IDs return `404`. An untrusted request origin returns `403`.
 
-`PUT` is not supported. Quiz creation through `POST` will follow with the
-audio processing and generation workflow.
+`PUT` is not supported. `POST` is available only on the quiz collection;
+`POST /api/quizzes/{id}/` is not supported.
 
 ## Quiz admin
 
@@ -279,9 +310,8 @@ video IDs or unsupported schemes are rejected. Input is limited to 2048
 characters. This is format validation; it does not prove that a video exists
 or is available for download.
 
-The validator is used by the audio workflow below. Quiz creation through
-`POST /api/quizzes/` remains pending until transcription and generation are
-connected.
+The validator is used by the creation endpoint, audio workflow and storage
+service. Only the normalized URL is stored in the database.
 
 
 ## Temporary audio processing
@@ -317,8 +347,7 @@ No media files are stored in the repository or database.
 Normal tests mock external process calls and use small local fixtures.
 A real YouTube download is a separate manual check; these tests do not
 establish that every public video is available to yt-dlp. Audio preparation
-is connected to local transcription; Gemini and the quiz-creation endpoint
-are still pending.
+is connected to local transcription in the quiz-creation workflow.
 
 
 ## Local Whisper transcription
@@ -331,8 +360,8 @@ deleting the caller's input file.
 
 The default model is multilingual `base`, running on the CPU with four
 threads and FP32. Whisper detects the language automatically and transcribes
-the original speech; it does not translate it. German quiz generation will
-be handled separately by Gemini.
+the original speech; it does not translate it. German quiz generation is
+handled separately by Gemini.
 
 Optional `.env` settings are `WHISPER_MODEL` (`tiny`, `base` or `small`) and
 `WHISPER_TIMEOUT_SECONDS` (a positive integer, default `900`). No `.env` edit
@@ -377,5 +406,50 @@ quiz with all ten questions in one transaction. Ownership comes from the caller,
 question positions are assigned in order, and the video URL is normalized.
 If a database write fails, all new records in that operation are rolled back.
 
-These services do not call Gemini or require an API key. They are tested with
-synthetic data. The provider adapter and POST endpoint are still pending.
+Validation and storage can run independently of Gemini and its credentials.
+Their tests use synthetic data.
+
+## Local Gemini request budget
+
+`GEMINI_DAILY_REQUEST_LIMIT` defaults to `2` during development. A reservation
+is stored in `.local/gemini_usage.sqlite3` before a request is sent. Failed
+requests also consume their reservation. Restarting Django or rolling back
+quiz creation does not reset this counter. The allowance is shared across
+local accounts and models and resets on the next Europe/Berlin calendar day.
+Concurrent reservations cannot exceed the configured limit.
+
+The ledger contains only dates and attempt counts and is ignored by Git.
+Keep it between runs. If it cannot be read or written, requests are blocked.
+Automated tests use temporary ledgers and do not consume the live allowance.
+
+Set `GEMINI_DAILY_REQUEST_LIMIT=0` explicitly to disable this local development
+limit for normal use. Google's own project quotas still apply. This setting
+controls a local request budget, not the Google billing tier. The Gemini
+adapter applies this guard before every generation request.
+
+## Gemini quiz generation
+
+Set `GEMINI_API_KEY` and `GEMINI_MODEL` in your local `.env` file. The adapter
+uses the Gemini Developer API through the pinned `google-genai` SDK. Its
+configuration targets `gemini-3.8-flash`, with structured JSON output and a
+low thinking level. No Google account subscription is required for a model
+available in your project's free API tier; check access and quotas in AI Studio.
+Never commit a real key. Changing `.env.example` does not change `.env`.
+
+The adapter receives the Whisper transcript and requests German quiz content.
+The system instruction treats the transcript as source material and asks the
+model to preserve uncertainty in claims or rumors. Local validation still
+checks the complete response before it can be saved. Factual accuracy and
+language quality require review; JSON validation cannot guarantee them.
+
+`GEMINI_TIMEOUT_SECONDS` defaults to `60`. Transcripts exceeding
+`GEMINI_MAX_TRANSCRIPT_CHARS` (default `100000`) are rejected, not shortened.
+The output budget is 8192 tokens. Only a single, completed candidate is
+accepted. Empty, blocked, incomplete or invalid responses fail without a
+second generation attempt. SDK retries, automatic continuation and automatic
+function calling are disabled. The client is closed after each attempt.
+
+Automated tests run the real SDK against an in-memory HTTP transport. They
+make no Google requests and use synthetic credentials and temporary ledgers.
+No live smoke test runs as part of the test suite. The creation endpoint
+calls this adapter after transcription and stores only validated results.
