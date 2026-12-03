@@ -356,3 +356,26 @@ Missing, malformed or empty transcription results are rejected. Recognized
 text is not shortened before it is returned. Normal tests replace the external
 Whisper process, so they neither download models nor run real inference.
 A real transcription check is separate from those tests.
+
+
+## Generated quiz validation and storage
+
+Generated content must contain a title, description and exactly ten questions.
+Each question requires nonempty text, four distinct nonempty answer options
+and an answer matching one of those options. Surrounding whitespace is trimmed
+consistently. Missing fields, additional fields and incorrect value types are
+rejected; generated IDs, ownership and positions are not accepted.
+
+A dedicated JSON schema describes the expected provider response. Local
+validation remains mandatory: the schema alone cannot verify correct-answer
+membership or factual accuracy. Language and factual quality must also be
+checked during the later end-to-end generation test.
+
+`parse_generated_quiz(text)` accepts plain JSON and returns validated content.
+`save_generated_quiz(owner, video_url, payload)` validates again and saves the
+quiz with all ten questions in one transaction. Ownership comes from the caller,
+question positions are assigned in order, and the video URL is normalized.
+If a database write fails, all new records in that operation are rolled back.
+
+These services do not call Gemini or require an API key. They are tested with
+synthetic data. The provider adapter and POST endpoint are still pending.
