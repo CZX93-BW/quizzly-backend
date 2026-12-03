@@ -9,7 +9,7 @@ registration, login, refresh and logout. Quiz generation is not implemented yet.
 
 - Python 3.11 (local setup uses 3.11.9)
 - FFmpeg and ffprobe available on PATH
-- Node.js 24 for the planned yt-dlp YouTube integration
+- Node.js 24 for the yt-dlp YouTube integration
 - A Gemini API key will be needed for quiz generation, not for the current tests
 
 The frontend is provided separately and must remain unchanged. There is no Docker
@@ -230,7 +230,29 @@ access-token cookie and return `401` if authentication fails. Detail requests
 return `403` for another account's quiz and `404` for an unknown quiz ID.
 Staff and superusers follow the same ownership rules in the API.
 
-Quiz creation, updating and deletion through the API are not implemented yet.
+## Quiz updates and deletion
+
+`PATCH /api/quizzes/{id}/` accepts a JSON object with `title`, `description`
+or both. It returns the complete updated quiz with status `200`. The title
+must not be blank; the description may be empty. Invalid values return `400`.
+Omitted fields keep their current values.
+
+The frontend may submit the complete quiz object. Only title and description
+are writable; IDs, ownership, video URLs, timestamps and nested questions
+cannot be changed through this endpoint. Successful updates refresh the
+quiz's `updated_at` timestamp while preserving its creation time.
+
+`DELETE /api/quizzes/{id}/` permanently removes the owned quiz and all its
+questions. Success returns `204` with an empty body. Other quizzes and user
+accounts remain unchanged.
+
+Both endpoints require a valid access cookie and a trusted Origin header
+(or the configured Referer fallback). With a trusted origin, missing or
+invalid authentication returns `401`. Foreign quizzes return `403`, and
+unknown quiz IDs return `404`. An untrusted request origin returns `403`.
+
+`PUT` is not supported. Quiz creation through `POST` will follow with the
+audio processing and generation workflow.
 
 ## Quiz admin
 
@@ -241,3 +263,96 @@ within a quiz or through their own editing screen.
 Ownership, source URLs, question positions and timestamps are read-only.
 Adding or deleting quizzes and questions through the admin is disabled to
 preserve the existing quiz structure.
+
+
+## YouTube URL validation
+
+The generation input validator accepts individual YouTube watch URLs,
+`youtu.be` share links, mobile URLs, Shorts, embed URLs and `/live/` video
+pages. It normalizes each supported input to an HTTPS watch URL containing
+one video ID. Playlist context, tracking parameters and playback offsets
+are removed. A standalone playlist or channel URL is rejected.
+
+Only the exact hosts `youtube.com`, `www.youtube.com`, `m.youtube.com` and
+`youtu.be` are accepted. URLs with credentials, explicit ports, ambiguous
+video IDs or unsupported schemes are rejected. Input is limited to 2048
+characters. This is format validation; it does not prove that a video exists
+or is available for download.
+
+The validator is used by the audio workflow below. Quiz creation through
+`POST /api/quizzes/` remains pending until transcription and generation are
+connected.
+
+
+## Temporary audio processing
+
+The audio service normalizes the YouTube URL and reads metadata with yt-dlp
+before downloading an audio-only HTTPS format. It explicitly enables Node.js
+and uses the installed `yt-dlp-ejs` package. User yt-dlp configuration files
+and additional plugins are not loaded, and remote EJS downloads are disabled.
+
+`QUIZ_MAX_VIDEO_SECONDS` defaults to `900` (15 minutes). Set a positive integer
+in `.env` to change this limit; no `.env` edit is required for the default.
+Unknown, invalid or excessive durations are rejected before audio download.
+Running, scheduled and still-processing live streams are rejected. Completed
+live recordings can be processed when a supported audio format is available.
+Videos are never shortened to fit the limit.
+
+The selected format must fit within 100 MiB when its size is known. The
+same limit is passed to yt-dlp and checked again on the resulting file.
+FFmpeg converts the complete audio into mono, 16 kHz, 16-bit PCM WAV. The
+converted format and duration are checked again before transcription.
+
+The primary subprocess timeouts are 60 seconds for metadata, 180 seconds for
+download and 60 seconds for conversion. yt-dlp socket operations have a
+15-second timeout; download, fragment and extractor retries are disabled.
+Commands run without a shell. Tool errors are wrapped in a controlled
+exception rather than returned as raw command output.
+
+`prepare_audio(url)` is a context manager. Its yielded path remains valid
+inside the `with` block. Temporary metadata, downloaded audio and the WAV
+file are removed when that block exits, including when an error is raised.
+No media files are stored in the repository or database.
+
+Normal tests mock external process calls and use small local fixtures.
+A real YouTube download is a separate manual check; these tests do not
+establish that every public video is available to yt-dlp. Audio preparation
+is connected to local transcription; Gemini and the quiz-creation endpoint
+are still pending.
+
+
+## Local Whisper transcription
+
+`transcribe_video(url)` prepares the audio, runs local Whisper transcription
+and returns the complete recognized text. Audio and temporary JSON results
+are removed after processing, including when transcription fails.
+`transcribe_audio(path)` can process an existing local audio file without
+deleting the caller's input file.
+
+The default model is multilingual `base`, running on the CPU with four
+threads and FP32. Whisper detects the language automatically and transcribes
+the original speech; it does not translate it. German quiz generation will
+be handled separately by Gemini.
+
+Optional `.env` settings are `WHISPER_MODEL` (`tiny`, `base` or `small`) and
+`WHISPER_TIMEOUT_SECONDS` (a positive integer, default `900`). No `.env` edit
+is needed for the defaults. Processing speed and recognition quality depend
+on the model, recording and hardware. A timeout is a processing limit, not a
+guarantee that every allowed video finishes within that time.
+
+Whisper downloads the selected model weights when they are first needed and
+keeps them in its user cache outside this repository. Prepare the configured
+model before the first full run:
+
+```cmd
+python manage.py shell -c "from django.conf import settings; import whisper; whisper.load_model(settings.WHISPER_MODEL, device='cpu')"
+```
+
+This initial model download needs internet access. Speech recognition itself
+runs locally and requires no OpenAI API key. Model weights remain cached;
+temporary audio and transcripts do not.
+
+Missing, malformed or empty transcription results are rejected. Recognized
+text is not shortened before it is returned. Normal tests replace the external
+Whisper process, so they neither download models nor run real inference.
+A real transcription check is separate from those tests.
