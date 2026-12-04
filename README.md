@@ -247,6 +247,9 @@ Authentication failures return `401`; an untrusted origin returns `403`.
 Processing, configuration, local budget, provider and database failures return
 `500` with `{"detail": "Quiz creation failed. Please try again later."}`.
 Internal provider messages and filesystem paths are not returned to clients.
+Handled failures write a diagnostic to the backend terminal. Only fixed
+messages, processing categories and sanitized provider status codes are logged;
+raw exceptions, transcripts and credentials are excluded.
 A provider failure creates no quiz and does not trigger an automatic retry.
 The local request budget described below still counts failed provider calls.
 
@@ -321,8 +324,12 @@ before downloading an audio-only HTTPS format. It explicitly enables Node.js
 and uses the installed `yt-dlp-ejs` package. User yt-dlp configuration files
 and additional plugins are not loaded, and remote EJS downloads are disabled.
 
-`QUIZ_MAX_VIDEO_SECONDS` defaults to `900` (15 minutes). Set a positive integer
-in `.env` to change this limit; no `.env` edit is required for the default.
+`QUIZ_MAX_VIDEO_SECONDS` defaults to `300` (5 minutes), the current limit for
+local use and submission. Set this value to `300` in an existing `.env` file
+that still contains the previous limit. Videos lasting exactly 300 seconds
+are accepted; longer videos are rejected before audio download, transcription
+and Gemini generation. Retrieving YouTube metadata is still necessary to
+check the duration. The setting accepts positive integers.
 Unknown, invalid or excessive durations are rejected before audio download.
 Running, scheduled and still-processing live streams are rejected. Completed
 live recordings can be processed when a supported audio format is available.
