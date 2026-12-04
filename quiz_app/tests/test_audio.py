@@ -15,7 +15,7 @@ from quiz_app.services.media_process import MediaProcessingError, run_media
 URL = "https://www.youtube.com/watch?v=aB_12-cD345"
 
 
-@override_settings(QUIZ_MAX_VIDEO_SECONDS=900)
+@override_settings(QUIZ_MAX_VIDEO_SECONDS=300)
 class AudioWorkflowTests(SimpleTestCase):
     """Verify limits, audio conversion and cleanup at the process boundary."""
 
@@ -152,7 +152,9 @@ class AudioWorkflowTests(SimpleTestCase):
             -1,
             True,
             "30",
-            901,
+            300.01,
+            301,
+            720,
             float("nan"),
             float("inf"),
         ):
@@ -162,23 +164,24 @@ class AudioWorkflowTests(SimpleTestCase):
                 with self.assertRaises(ValidationError), prepare_audio(URL):
                     pass
                 self.assertEqual(self.process.call_count, 1)
+                self.assertIsNone(self.directory)
 
     def test_duration_limit_is_configurable_and_inclusive(self):
         """Accept the exact boundary and reject a smaller configured limit."""
-        self.metadata["duration"] = 900
+        self.metadata["duration"] = 300
         with prepare_audio(URL):
             pass
-        with override_settings(QUIZ_MAX_VIDEO_SECONDS=899):
+        with override_settings(QUIZ_MAX_VIDEO_SECONDS=299):
             with self.assertRaises(ValidationError), prepare_audio(URL):
                 pass
-        with override_settings(QUIZ_MAX_VIDEO_SECONDS=1200):
-            self.metadata["duration"] = 1000
+        with override_settings(QUIZ_MAX_VIDEO_SECONDS=360):
+            self.metadata["duration"] = 320
             with prepare_audio(URL):
                 pass
 
     def test_invalid_configuration_stops_before_processes(self):
         """Fail clearly for a nonpositive or noninteger duration limit."""
-        for limit in (0, -1, True, "900"):
+        for limit in (0, -1, True, "300"):
             with (
                 self.subTest(limit=limit),
                 override_settings(QUIZ_MAX_VIDEO_SECONDS=limit),
