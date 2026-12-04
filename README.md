@@ -31,8 +31,9 @@ python -m pip check
 `requirements.txt` records the packages installed in the Windows development
 virtual environment. The pinned CPU build of PyTorch comes from its separate
 package index and must be installed first. These pins include test and lint tools.
-Audio download and local transcription have been checked with a real video.
-The complete live generation flow still needs a successful manual check.
+The complete generation flow has been checked with a short real video through
+the unchanged frontend. Quiz creation, retrieval, playing, editing and deletion
+were verified manually. Edited titles and descriptions remained after reload.
 
 Install FFmpeg if it is missing:
 
@@ -58,7 +59,7 @@ The secret is written directly to the file without being displayed:
 python -c "from pathlib import Path; import secrets; text = Path('.env.example').read_text(encoding='utf-8'); Path('.env').open('x', encoding='utf-8').write(text.replace('DJANGO_SECRET_KEY=', 'DJANGO_SECRET_KEY=' + secrets.token_urlsafe(64), 1))"
 ```
 
-The example configuration uses `http://127.0.0.1:5500` as a prospective frontend
+The example configuration uses `http://127.0.0.1:5500` as the frontend
 origin. Set `CORS_ALLOWED_ORIGINS` to the exact local origin when connecting the
 frontend. Use `127.0.0.1` consistently for both applications; do not mix it with
 `localhost`. Multiple allowed origins can be separated by commas.
@@ -90,6 +91,25 @@ python manage.py runserver 127.0.0.1:8000
 Open http://127.0.0.1:8000/admin/ and sign in using the locally created account.
 The root URL currently returns 404; no homepage is implemented by this backend.
 Stop the development server with Ctrl+C.
+
+## Provided frontend
+
+Keep the backend server running. In a separate CMD terminal, change to the
+parent directory containing `quizzly-backend` and clone the provided frontend
+once:
+
+```cmd
+git clone https://github.com/Developer-Akademie-Backendkurs/project.Quizly.git quizzly-frontend
+py -3.11 -m http.server 5500 --bind 127.0.0.1 --directory quizzly-frontend
+```
+
+For later starts, run only the server command from that same parent directory.
+Open http://127.0.0.1:5500/pages/login.html and register or sign in. Both server
+terminals must remain open. The frontend source is not modified.
+
+The provided frontend can request `/api/quizzes/null/` when using
+"Back to overview". This returns 404, followed by a successful quiz-list request;
+the overview remains accessible. No backend alias is provided for `null`.
 
 ## Checks
 
@@ -157,8 +177,8 @@ disabled because this application runs over local HTTP. Login responses use
 Protected API views use the access cookie. Authorization headers and Django
 admin sessions do not authenticate these views. Tokens are rejected after
 expiration, account deactivation, password changes or an `auth_version`
-increment. Refresh tokens are recorded for logout revocation. Full browser
-integration with the provided frontend remains to be verified.
+increment. Refresh tokens are recorded for logout revocation. Login, automatic
+access-token refresh and logout have been checked with the provided frontend.
 
 ## Token refresh
 
@@ -404,8 +424,8 @@ rejected; generated IDs, ownership and positions are not accepted.
 
 A dedicated JSON schema describes the expected provider response. Local
 validation remains mandatory: the schema alone cannot verify correct-answer
-membership or factual accuracy. Language and factual quality must also be
-checked during the later end-to-end generation test.
+membership or factual accuracy. Review generated questions and answers against
+the source video; structural validation does not establish factual accuracy.
 
 `parse_generated_quiz(text)` accepts plain JSON and returns validated content.
 `save_generated_quiz(owner, video_url, payload)` validates again and saves the
@@ -425,6 +445,10 @@ quiz creation does not reset this counter. The allowance is shared across
 local accounts and models and resets on the next Europe/Berlin calendar day.
 Concurrent reservations cannot exceed the configured limit.
 
+For additional manual checks, set `GEMINI_DAILY_REQUEST_LIMIT=10` in `.env`.
+The example retains the conservative limit of two attempts per day. Raising
+the limit preserves already counted attempts.
+
 The ledger contains only dates and attempt counts and is ignored by Git.
 Keep it between runs. If it cannot be read or written, requests are blocked.
 Automated tests use temporary ledgers and do not consume the live allowance.
@@ -438,7 +462,7 @@ adapter applies this guard before every generation request.
 
 Set `GEMINI_API_KEY` and `GEMINI_MODEL` in your local `.env` file. The adapter
 uses the Gemini Developer API through the pinned `google-genai` SDK. Its
-configuration targets `gemini-3.8-flash`, with structured JSON output and a
+example configuration selects `gemini-3.5-flash-lite`, with structured JSON output and a
 low thinking level. No Google account subscription is required for a model
 available in your project's free API tier; check access and quotas in AI Studio.
 Never commit a real key. Changing `.env.example` does not change `.env`.
@@ -449,7 +473,10 @@ model to preserve uncertainty in claims or rumors. Local validation still
 checks the complete response before it can be saved. Factual accuracy and
 language quality require review; JSON validation cannot guarantee them.
 
-`GEMINI_TIMEOUT_SECONDS` defaults to `60`. Transcripts exceeding
+`GEMINI_TIMEOUT_SECONDS` is set to `120` in `.env.example`, matching the
+manually checked local setup. The settings fallback is `60` when the variable
+is absent. This limit applies to the Gemini request, not the complete video
+processing workflow. Transcripts exceeding
 `GEMINI_MAX_TRANSCRIPT_CHARS` (default `100000`) are rejected, not shortened.
 The output budget is 8192 tokens. Only a single, completed candidate is
 accepted. Empty, blocked, incomplete or invalid responses fail without a
