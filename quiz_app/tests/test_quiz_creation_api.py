@@ -27,6 +27,7 @@ WORKFLOW = "quiz_app.services.quiz_workflow."
     CORS_ALLOWED_ORIGINS=["http://127.0.0.1:5500"],
     GEMINI_API_KEY="offline-test-key",
     GEMINI_MODEL="gemini-3.8-flash",
+    GEMINI_DAILY_REQUEST_LIMIT=0,
 )
 class QuizCreationTests(APITestCase):
     """Exercise validation, orchestration, persistence and response fields."""
@@ -276,6 +277,19 @@ class QuizCreationTests(APITestCase):
             with self.subTest(error=type(error).__name__):
                 self.assert_safe_failure(self.post_quiz())
 
+    def test_exhausted_budget_stops_before_transcription(self):
+        """Return the documented error before media processing starts."""
+        error = GeminiBudgetError(
+            "The local Gemini daily budget is exhausted."
+        )
+        with (
+            patch(WORKFLOW + "check_gemini_budget", side_effect=error),
+            self.assertLogs("quiz_app.creation", level="WARNING"),
+        ):
+            self.assert_safe_failure(self.post_quiz())
+        self.transcribe.assert_not_called()
+        self.generate.assert_not_called()
+
     def test_missing_gemini_configuration_fails_before_transcription(self):
         """Avoid an expensive download when provider credentials are absent."""
         with self.settings(GEMINI_API_KEY=""):
@@ -303,7 +317,9 @@ class QuizCreationTests(APITestCase):
 
 
 @override_settings(
-    GEMINI_API_KEY="offline-key", GEMINI_MODEL="gemini-3.8-flash"
+    GEMINI_API_KEY="offline-key",
+    GEMINI_MODEL="gemini-3.8-flash",
+    GEMINI_DAILY_REQUEST_LIMIT=0,
 )
 class QuizCreationTransactionTests(TransactionTestCase):
     """Verify transaction boundaries without a test-wide atomic wrapper."""

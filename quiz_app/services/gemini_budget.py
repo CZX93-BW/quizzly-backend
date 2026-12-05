@@ -22,13 +22,50 @@ class GeminiBudgetError(QuizGenerationError):
     """Block a live request when its local allowance cannot be reserved."""
 
 
-def reserve_gemini_request():
-    """Reserve one attempt before sending, unless explicitly disabled."""
+def budget_limit():
+    """Return a nonnegative integer allowance, with zero disabling it."""
     limit = settings.GEMINI_DAILY_REQUEST_LIMIT
     if type(limit) is not int or limit < 0:
         raise ImproperlyConfigured(
             "GEMINI_DAILY_REQUEST_LIMIT must be a nonnegative integer."
         )
+    return limit
+
+
+def check_gemini_budget():
+    """Read available allowance before media work without reserving it."""
+    limit = budget_limit()
+    if limit == 0:
+        return
+    try:
+        path = Path(settings.GEMINI_USAGE_FILE).resolve()
+        if path.exists() and read_budget_attempts(path) >= limit:
+            raise GeminiBudgetError(
+                "The local Gemini daily budget is exhausted."
+            )
+    except (OSError, sqlite3.Error):
+        raise GeminiBudgetError(
+            "The local Gemini budget is unavailable."
+        ) from None
+
+
+def read_budget_attempts(path):
+    """Read today's counter without creating or changing the ledger."""
+    uri = path.as_uri() + "?mode=ro"
+    with closing(sqlite3.connect(uri, uri=True, timeout=5)) as connection:
+        row = connection.execute(
+            "SELECT attempts FROM usage WHERE day = ?",
+            (timezone.localdate().isoformat(),),
+        ).fetchone()
+    attempts = row[0] if row else 0
+    if type(attempts) is not int or attempts < 0:
+        raise GeminiBudgetError("The local Gemini budget is unavailable.")
+    return attempts
+
+
+def reserve_gemini_request():
+    """Reserve atomically before sending, even after a passed preflight."""
+    limit = budget_limit()
     if limit == 0:
         return
     try:
