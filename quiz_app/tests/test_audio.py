@@ -110,7 +110,9 @@ class AudioWorkflowTests(SimpleTestCase):
             )
             self.assertEqual(download[download.index("--format") + 1], "251")
             saved = Path(download[download.index("--load-info-json") + 1])
-            self.assertEqual(json.loads(saved.read_text()), self.metadata)
+            self.assertEqual(
+                json.loads(saved.read_text(encoding="utf-8")), self.metadata
+            )
             self.assertNotIn(URL, download)
             self.assertIn("-vn", conversion)
             self.assertNotIn("-t", conversion)
@@ -134,7 +136,7 @@ class AudioWorkflowTests(SimpleTestCase):
         """Report missing Node or FFmpeg without contacting YouTube."""
         for missing in ("node", "ffmpeg"):
             with self.subTest(missing=missing):
-                self.which.side_effect = lambda name: (
+                self.which.side_effect = lambda name, missing=missing: (
                     None if name == missing else name
                 )
                 with (

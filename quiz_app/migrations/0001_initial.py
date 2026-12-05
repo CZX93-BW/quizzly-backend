@@ -1,3 +1,5 @@
+"""Create the initial quiz and question schema."""
+
 import django.core.validators
 import django.db.models.deletion
 from django.conf import settings
@@ -7,6 +9,8 @@ import quiz_app.validators
 
 
 class Migration(migrations.Migration):
+    """Apply the initial database schema for this app."""
+
     initial = True
 
     dependencies = [

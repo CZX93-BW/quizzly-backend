@@ -15,6 +15,7 @@ from quiz_app.models import Question, Quiz
 from quiz_app.services.gemini_budget import GeminiBudgetError
 from quiz_app.services.generated_quiz import QuizGenerationError
 from quiz_app.services.media_process import MediaProcessingError
+from quiz_app.services.quiz_workflow import create_quiz_from_url
 from quiz_app.tests.test_generated_quizzes import quiz_payload
 
 SOURCE = "https://youtu.be/aB_12-cD345?t=30"
@@ -309,14 +310,13 @@ class QuizCreationTransactionTests(TransactionTestCase):
 
     def test_processing_finishes_before_opening_the_write_transaction(self):
         """Keep external processing outside the write transaction."""
-        from quiz_app.services.quiz_workflow import create_quiz_from_url
-
         owner = User.objects.create_user(
             username="owner", email="o@example.test"
         )
         stages = []
 
         def transcribe(url):
+            """Check that transcription runs before any write transaction."""
             self.assertFalse(connection.in_atomic_block)
             self.assertEqual(url, CANONICAL)
             self.assertFalse(Quiz.objects.exists())
@@ -324,6 +324,7 @@ class QuizCreationTransactionTests(TransactionTestCase):
             return "Transcript"
 
         def generate(text):
+            """Check that generation runs before any write transaction."""
             self.assertFalse(connection.in_atomic_block)
             self.assertEqual(text, "Transcript")
             self.assertFalse(Quiz.objects.exists())
