@@ -29,7 +29,7 @@ class GeminiTests(SimpleTestCase):
         self.addCleanup(directory.cleanup)
         settings = self.settings(
             GEMINI_API_KEY="offline-test-key",
-            GEMINI_MODEL="gemini-3.8-flash",
+            GEMINI_MODEL="gemini-3.5-flash-lite",
             GEMINI_TIMEOUT_SECONDS=60,
             GEMINI_MAX_TRANSCRIPT_CHARS=100000,
             GEMINI_DAILY_REQUEST_LIMIT=2,
@@ -85,7 +85,9 @@ class GeminiTests(SimpleTestCase):
         self.assertEqual(len(self.requests), 1)
         request = self.requests[0]
         self.assertEqual(request.method, "POST")
-        self.assertIn("gemini-3.8-flash:generateContent", str(request.url))
+        self.assertIn(
+            "gemini-3.5-flash-lite:generateContent", str(request.url)
+        )
         body = json.loads(request.content)
         self.assertEqual(
             json.loads(body["contents"][0]["parts"][0]["text"]),

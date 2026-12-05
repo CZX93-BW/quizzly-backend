@@ -26,7 +26,7 @@ WORKFLOW = "quiz_app.services.quiz_workflow."
 @override_settings(
     CORS_ALLOWED_ORIGINS=["http://127.0.0.1:5500"],
     GEMINI_API_KEY="offline-test-key",
-    GEMINI_MODEL="gemini-3.8-flash",
+    GEMINI_MODEL="gemini-3.5-flash-lite",
     GEMINI_DAILY_REQUEST_LIMIT=0,
 )
 class QuizCreationTests(APITestCase):
@@ -318,7 +318,7 @@ class QuizCreationTests(APITestCase):
 
 @override_settings(
     GEMINI_API_KEY="offline-key",
-    GEMINI_MODEL="gemini-3.8-flash",
+    GEMINI_MODEL="gemini-3.5-flash-lite",
     GEMINI_DAILY_REQUEST_LIMIT=0,
 )
 class QuizCreationTransactionTests(TransactionTestCase):
